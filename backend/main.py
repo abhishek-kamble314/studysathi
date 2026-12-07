@@ -27,6 +27,7 @@ from rag import (
     MIN_SIMILARITY,
     OUTSIDE_MATERIAL_REPLY,
     RAGError,
+    _fallback_title,
     delete_document,
     generate_grounded_answer,
     generate_session_title,
@@ -281,7 +282,8 @@ def chat(payload: ChatRequest):
     chunks, best_similarity = retrieve_top_chunks(
         clean_subject, message, top_k=5, language=language
     )
-    if not chunks or best_similarity < MIN_SIMILARITY:
+    hit_guardrail = not chunks or best_similarity < MIN_SIMILARITY
+    if hit_guardrail:
         answer = OUTSIDE_MATERIAL_REPLY
         sources: list[dict] = []
     else:
@@ -297,7 +299,7 @@ def chat(payload: ChatRequest):
 
     session_title = existing_session["title"] if existing_session else "New Chat"
     if is_first_question:
-        session_title = generate_session_title(message)
+        session_title = _fallback_title(message) if hit_guardrail else generate_session_title(message)
         update_session_title(session_id, session_title)
 
     return {"answer": answer, "sources": sources, "session_title": session_title}

@@ -21,6 +21,11 @@ CHROMA_DIR = os.path.join(os.path.dirname(__file__), "chroma_db")
 EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "models/text-embedding-004")
 FALLBACK_EMBEDDING_MODEL = "models/gemini-embedding-001"
 CHAT_MODEL = os.getenv("GEMINI_CHAT_MODEL", "gemini-1.5-flash")
+FALLBACK_CHAT_MODELS = (
+    "gemini-flash-latest",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+)
 EMBED_BATCH_SIZE = 50
 MIN_SIMILARITY = float(os.getenv("RAG_MIN_SIMILARITY", "0.32"))
 OUTSIDE_MATERIAL_REPLY = (
@@ -124,6 +129,7 @@ def _embed_batch(texts: list[str], task_type: str) -> list[list[float]]:
                 model=model_name,
                 content=texts,
                 task_type=task_type,
+                request_options={"retry": None, "timeout": 30},
             )
             embeddings = result.get("embedding")
             if embeddings is None:
@@ -292,19 +298,51 @@ def _needs_english_translation(query: str, language: str = "English") -> bool:
     return clean_lang not in ("", "english")
 
 
+def _generate_with_fallback(prompt: str, system_instruction: str | None = None) -> str:
+    """Call the configured Gemini chat model, falling back on retired (404) or overloaded (503) models."""
+    _configure_gemini()
+    candidates = [CHAT_MODEL, *[m for m in FALLBACK_CHAT_MODELS if m != CHAT_MODEL]]
+    last_exc: Exception | None = None
+
+    for model_name in candidates:
+        try:
+            kwargs: dict[str, Any] = {"model_name": model_name}
+            if system_instruction:
+                kwargs["system_instruction"] = system_instruction
+            model = genai.GenerativeModel(**kwargs)
+            response = model.generate_content(
+                prompt,
+                request_options={"retry": None, "timeout": 30},
+            )
+            text = (getattr(response, "text", None) or "").strip()
+            if not text:
+                raise RAGError(
+                    "Gemini returned an empty response. Please rephrase your question and try again.",
+                    status_code=502,
+                )
+            return text
+        except RAGError:
+            raise
+        except Exception as exc:
+            last_exc = exc
+            err_msg = str(exc).lower()
+            if "404" in err_msg or "not found" in err_msg or "not supported" in err_msg or "no longer available" in err_msg or "503" in err_msg or "serviceunavailable" in err_msg:
+                continue
+            raise _map_gemini_chat_error(exc) from exc
+
+    raise _map_gemini_chat_error(last_exc or Exception("All Gemini chat models unavailable."))
+
+
 def _translate_query_to_english(query: str) -> str | None:
     """Translate an Indic/Hinglish student question into English search keywords for vector retrieval."""
     try:
-        _configure_gemini()
-        model = genai.GenerativeModel(model_name=CHAT_MODEL)
         prompt = (
             "Translate or rewrite this student study question into a concise English search query "
             "for finding relevant passages in English textbooks or notes. Keep technical terms in English. "
             "Return ONLY the English query text.\n\n"
             f"Question: {query.strip()[:600]}"
         )
-        response = model.generate_content(prompt)
-        translated = (getattr(response, "text", None) or "").strip()
+        translated = _generate_with_fallback(prompt)
         if not translated or translated.lower() == query.strip().lower():
             return None
         return translated
@@ -436,22 +474,7 @@ def generate_grounded_answer(
         f"Student question:\n{message}"
     )
 
-    try:
-        model = genai.GenerativeModel(
-            model_name=CHAT_MODEL,
-            system_instruction=SYSTEM_PROMPT,
-        )
-        response = model.generate_content(user_prompt)
-        answer = (getattr(response, "text", None) or "").strip()
-        if not answer:
-            raise RAGError(
-                "Gemini returned an empty response. Please rephrase your question and try again.",
-                status_code=502,
-            )
-    except RAGError:
-        raise
-    except Exception as exc:
-        raise _map_gemini_chat_error(exc) from exc
+    answer = _generate_with_fallback(user_prompt, system_instruction=SYSTEM_PROMPT)
 
     if OUTSIDE_MATERIAL_REPLY.lower() in answer.lower() and len(answer) < 180:
         return OUTSIDE_MATERIAL_REPLY, []
@@ -468,15 +491,12 @@ def generate_session_title(question: str) -> str:
     """Auto-generate a concise title (max 6 words) from the first question using Gemini."""
     fallback = _fallback_title(question)
     try:
-        _configure_gemini()
-        model = genai.GenerativeModel(model_name=CHAT_MODEL)
         prompt = (
             "Summarize this student study question into a short chat title of at most 6 words. "
             "Return ONLY the title text, with no quotes, numbering, or trailing punctuation.\n\n"
             f"Question: {question.strip()[:500]}"
         )
-        response = model.generate_content(prompt)
-        raw = (getattr(response, "text", None) or "").strip()
+        raw = _generate_with_fallback(prompt)
         cleaned = re.sub(r'^["\'\s#*`-]+|["\'\s.!?:;]+$', "", raw)
         words = cleaned.split()[:6]
         return " ".join(words) if words else fallback
