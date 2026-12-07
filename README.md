@@ -21,7 +21,7 @@ studysathi/
   README.md
 ```
 
-## Setup & Run (Phase 3)
+## Setup & Run (Phase 4)
 
 ### 1. Environment Variables
 
@@ -49,6 +49,9 @@ Backend runs at `http://localhost:8000`:
 - `GET /api/documents?subject=X`
 - `DELETE /api/documents?subject=X&file_name=Y`
 - `POST /api/chat` (`{session_id, message, subject, language}`)
+- `GET /api/sessions` (newest first)
+- `POST /api/sessions`
+- `GET /api/sessions/{id}`
 
 ### 3. Frontend (React + Vite + Tailwind CSS)
 

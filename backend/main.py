@@ -7,7 +7,19 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
-from db import ensure_session, get_recent_messages, init_db, save_message
+from db import (
+    count_session_messages,
+    create_session,
+    ensure_session,
+    get_recent_messages,
+    get_session,
+    get_session_with_messages,
+    init_db,
+    list_sessions,
+    save_message,
+    update_session_meta,
+    update_session_title,
+)
 from ingest import process_pdf_uploads
 from rag import (
     MIN_SIMILARITY,
@@ -15,6 +27,7 @@ from rag import (
     RAGError,
     delete_document,
     generate_grounded_answer,
+    generate_session_title,
     list_documents,
     list_subjects,
     normalize_subject,
@@ -33,7 +46,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="StudySathi API",
     description="Multilingual, voice-enabled AI study companion grounded in student PDFs.",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
@@ -49,6 +62,13 @@ app.add_middleware(
 class ChatRequest(BaseModel):
     session_id: str = Field(..., min_length=1, max_length=128)
     message: str = Field(..., min_length=1, max_length=8000)
+    subject: str = Field(default="General", min_length=1, max_length=80)
+    language: str = Field(default="English", min_length=1, max_length=40)
+
+
+class CreateSessionRequest(BaseModel):
+    id: str | None = Field(default=None, max_length=128)
+    title: str = Field(default="New Chat", min_length=1, max_length=120)
     subject: str = Field(default="General", min_length=1, max_length=80)
     language: str = Field(default="English", min_length=1, max_length=40)
 
@@ -130,6 +150,38 @@ def remove_document_path(
     }
 
 
+@app.get("/api/sessions")
+def get_sessions():
+    """List all saved chat sessions, newest first."""
+    init_db()
+    return {"sessions": list_sessions()}
+
+
+@app.post("/api/sessions", status_code=201)
+def post_session(payload: CreateSessionRequest | None = None):
+    """Create a new persistent chat session."""
+    init_db()
+    data = payload or CreateSessionRequest()
+    clean_subject = normalize_subject(data.subject)
+    session = create_session(
+        session_id=data.id,
+        title=data.title,
+        subject=clean_subject,
+        language=data.language.strip() or "English",
+    )
+    return session
+
+
+@app.get("/api/sessions/{session_id}")
+def get_session_thread(session_id: str):
+    """Return a session and its full message history."""
+    init_db()
+    session = get_session_with_messages(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found.")
+    return session
+
+
 @app.post("/api/chat")
 def chat(payload: ChatRequest):
     """Answer a student question grounded strictly in the subject's uploaded PDFs."""
@@ -145,6 +197,12 @@ def chat(payload: ChatRequest):
 
     init_db()
     ensure_session(session_id=session_id, subject=clean_subject, language=language)
+    update_session_meta(session_id=session_id, subject=clean_subject, language=language)
+
+    existing_session = get_session(session_id)
+    is_first_question = count_session_messages(session_id) == 0 and (
+        not existing_session or existing_session.get("title") == "New Chat"
+    )
     history = get_recent_messages(session_id, limit=6)
 
     chunks, best_similarity = retrieve_top_chunks(clean_subject, message, top_k=5)
@@ -162,4 +220,9 @@ def chat(payload: ChatRequest):
     save_message(session_id, "user", message)
     save_message(session_id, "assistant", answer, sources=sources)
 
-    return {"answer": answer, "sources": sources}
+    session_title = existing_session["title"] if existing_session else "New Chat"
+    if is_first_question:
+        session_title = generate_session_title(message)
+        update_session_title(session_id, session_title)
+
+    return {"answer": answer, "sources": sources, "session_title": session_title}

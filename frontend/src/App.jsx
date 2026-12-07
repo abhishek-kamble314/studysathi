@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import Sidebar from './components/Sidebar'
 import Header from './components/Header'
 import ChatArea from './components/ChatArea'
@@ -28,10 +28,33 @@ export default function App() {
     uploadFiles,
     removeDocument,
   } = useDocuments(addToast)
-  const { messages, isLoading, sendMessage } = useChat(addToast)
+
+  const handleSessionLoaded = useCallback(
+    (thread) => {
+      if (thread?.subject) {
+        addSubject(thread.subject)
+        setActiveSubject(thread.subject)
+      }
+    },
+    [addSubject, setActiveSubject]
+  )
+
+  const {
+    sessions,
+    sessionId,
+    messages,
+    isLoading,
+    startNewChat,
+    selectSession,
+    sendMessage,
+  } = useChat(addToast, { onSessionLoaded: handleSessionLoaded })
 
   function handleSend(text) {
     sendMessage(text, activeSubject, 'English')
+  }
+
+  function handleNewChat() {
+    startNewChat(activeSubject, 'English')
   }
 
   function handleSourceClick(src) {
@@ -50,6 +73,10 @@ export default function App() {
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
         healthStatus={healthStatus}
+        sessions={sessions}
+        activeSessionId={sessionId}
+        onSelectSession={selectSession}
+        onNewChat={handleNewChat}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">

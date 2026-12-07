@@ -105,4 +105,32 @@ export async function sendChatMessage({ sessionId, message, subject, language })
   return response.json()
 }
 
+export async function fetchSessions(signal) {
+  const response = await fetch(`${API_BASE_URL}/api/sessions`, { signal })
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to load sessions'))
+  }
+  return response.json()
+}
+
+export async function createSession({ subject = 'General', language = 'English', title = 'New Chat' } = {}) {
+  const response = await fetch(`${API_BASE_URL}/api/sessions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subject, language, title }),
+  })
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to create session'))
+  }
+  return response.json()
+}
+
+export async function fetchSessionThread(sessionId, signal) {
+  const response = await fetch(`${API_BASE_URL}/api/sessions/${encodeURIComponent(sessionId)}`, { signal })
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to load chat thread'))
+  }
+  return response.json()
+}
+
 export { API_BASE_URL }

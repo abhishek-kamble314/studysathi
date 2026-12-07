@@ -413,3 +413,28 @@ def generate_grounded_answer(
         return OUTSIDE_MATERIAL_REPLY, []
 
     return answer, _deduplicate_sources(chunks)
+
+
+def _fallback_title(question: str) -> str:
+    words = re.sub(r"\s+", " ", (question or "").strip()).split()
+    return " ".join(words[:6]) or "New Chat"
+
+
+def generate_session_title(question: str) -> str:
+    """Auto-generate a concise title (max 6 words) from the first question using Gemini."""
+    fallback = _fallback_title(question)
+    try:
+        _configure_gemini()
+        model = genai.GenerativeModel(model_name=CHAT_MODEL)
+        prompt = (
+            "Summarize this student study question into a short chat title of at most 6 words. "
+            "Return ONLY the title text, with no quotes, numbering, or trailing punctuation.\n\n"
+            f"Question: {question.strip()[:500]}"
+        )
+        response = model.generate_content(prompt)
+        raw = (getattr(response, "text", None) or "").strip()
+        cleaned = re.sub(r'^["\'\s#*`-]+|["\'\s.!?:;]+$', "", raw)
+        words = cleaned.split()[:6]
+        return " ".join(words) if words else fallback
+    except Exception:
+        return fallback
