@@ -1,4 +1,12 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL ?? (import.meta.env.PROD ? '' : 'http://localhost:8000')
+
+function buildApiUrl(path) {
+  if (API_BASE_URL) {
+    return new URL(`${API_BASE_URL}${path}`)
+  }
+  return new URL(path, window.location.origin)
+}
 
 async function parseErrorMessage(response, fallback) {
   try {
@@ -28,7 +36,7 @@ export async function fetchSubjects(signal) {
 }
 
 export async function fetchDocuments(subject, signal) {
-  const url = new URL(`${API_BASE_URL}/api/documents`)
+  const url = buildApiUrl('/api/documents')
   url.searchParams.set('subject', subject)
   const response = await fetch(url, { signal })
   if (!response.ok) {
@@ -78,7 +86,7 @@ export function uploadDocuments(subject, files, onProgress) {
 }
 
 export async function deleteDocument(subject, fileName) {
-  const url = new URL(`${API_BASE_URL}/api/documents`)
+  const url = buildApiUrl('/api/documents')
   url.searchParams.set('subject', subject)
   url.searchParams.set('file_name', fileName)
   const response = await fetch(url, { method: 'DELETE' })
@@ -157,7 +165,7 @@ export async function clearSessionMessages(sessionId) {
 }
 
 export async function exportSessionFile(sessionId, format) {
-  const url = new URL(`${API_BASE_URL}/api/sessions/${encodeURIComponent(sessionId)}/export`)
+  const url = buildApiUrl(`/api/sessions/${encodeURIComponent(sessionId)}/export`)
   url.searchParams.set('format', format)
   const response = await fetch(url)
   if (!response.ok) {

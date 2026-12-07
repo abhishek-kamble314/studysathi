@@ -4,7 +4,10 @@ import sqlite3
 import uuid
 from typing import Any
 
-DATA_DIR = os.getenv("DATA_DIR", os.path.dirname(__file__))
+_DEFAULT_DATA_DIR = (
+    "/tmp/studysathi_data" if os.getenv("VERCEL") else os.path.dirname(__file__)
+)
+DATA_DIR = os.getenv("DATA_DIR", _DEFAULT_DATA_DIR)
 DB_PATH = os.getenv("SQLITE_DB_PATH", os.path.join(DATA_DIR, "studysathi.db"))
 
 

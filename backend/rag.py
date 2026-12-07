@@ -17,7 +17,10 @@ try:
 except ImportError:
     pass
 
-DATA_DIR = os.getenv("DATA_DIR", os.path.dirname(__file__))
+_DEFAULT_DATA_DIR = (
+    "/tmp/studysathi_data" if os.getenv("VERCEL") else os.path.dirname(__file__)
+)
+DATA_DIR = os.getenv("DATA_DIR", _DEFAULT_DATA_DIR)
 CHROMA_DIR = os.getenv("CHROMA_DIR", os.path.join(DATA_DIR, "chroma_db"))
 EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "models/text-embedding-004")
 FALLBACK_EMBEDDING_MODEL = "models/gemini-embedding-001"
