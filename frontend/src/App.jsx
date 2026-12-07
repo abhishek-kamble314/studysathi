@@ -4,6 +4,7 @@ import Header from './components/Header'
 import ChatArea from './components/ChatArea'
 import InputBar from './components/InputBar'
 import UploadPanel from './components/UploadPanel'
+import ConfirmDialog from './components/ConfirmDialog'
 import ToastContainer from './components/ToastContainer'
 import { useHealth } from './hooks/useHealth'
 import { useToasts } from './hooks/useToasts'
@@ -13,6 +14,7 @@ import { useChat } from './hooks/useChat'
 export default function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isUploadOpen, setIsUploadOpen] = useState(false)
+  const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false)
   const healthStatus = useHealth()
   const { toasts, addToast, dismissToast } = useToasts()
   const {
@@ -47,6 +49,8 @@ export default function App() {
     startNewChat,
     selectSession,
     sendMessage,
+    clearCurrentChat,
+    exportCurrentChat,
   } = useChat(addToast, { onSessionLoaded: handleSessionLoaded })
 
   function handleSend(text) {
@@ -65,6 +69,11 @@ export default function App() {
       message: `Cited from Page ${src.page} in ${activeSubject}.`,
       duration: 4000,
     })
+  }
+
+  async function handleConfirmClear() {
+    setIsClearConfirmOpen(false)
+    await clearCurrentChat()
   }
 
   return (
@@ -90,6 +99,10 @@ export default function App() {
           onAddSubject={addSubject}
           documentCount={documents.length}
           onOpenUpload={() => setIsUploadOpen(true)}
+          hasMessages={messages.length > 0}
+          isChatLoading={isLoading}
+          onRequestClear={() => setIsClearConfirmOpen(true)}
+          onExport={exportCurrentChat}
         />
         <ChatArea
           messages={messages}
@@ -114,6 +127,16 @@ export default function App() {
         deletingFile={deletingFile}
         onUploadFiles={uploadFiles}
         onDeleteDocument={removeDocument}
+      />
+
+      <ConfirmDialog
+        isOpen={isClearConfirmOpen}
+        title="Clear Chat"
+        message="This will delete all messages in this chat. Continue?"
+        confirmLabel="Clear Chat"
+        cancelLabel="Cancel"
+        onConfirm={handleConfirmClear}
+        onCancel={() => setIsClearConfirmOpen(false)}
       />
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />

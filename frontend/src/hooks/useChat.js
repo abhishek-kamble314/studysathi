@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
+  clearSessionMessages,
   createSession,
+  exportSessionFile,
   fetchSessions,
   fetchSessionThread,
   sendChatMessage,
@@ -134,6 +136,45 @@ export function useChat(addToast, { onSessionLoaded } = {}) {
     [addToast, isLoading, refreshSessions, sessionId]
   )
 
+  const clearCurrentChat = useCallback(async () => {
+    try {
+      await clearSessionMessages(sessionId)
+      setMessages([])
+      await refreshSessions()
+      addToast({
+        type: 'success',
+        title: 'Chat cleared',
+        message: 'Messages wiped and conversation memory reset.',
+      })
+    } catch (err) {
+      addToast({
+        type: 'error',
+        title: 'Clear failed',
+        message: err.message,
+      })
+    }
+  }, [addToast, refreshSessions, sessionId])
+
+  const exportCurrentChat = useCallback(
+    async (format) => {
+      try {
+        const filename = await exportSessionFile(sessionId, format)
+        addToast({
+          type: 'success',
+          title: 'Exported',
+          message: `Downloaded ${filename}`,
+        })
+      } catch (err) {
+        addToast({
+          type: 'error',
+          title: 'Export failed',
+          message: err.message,
+        })
+      }
+    },
+    [addToast, sessionId]
+  )
+
   return {
     sessions,
     sessionId,
@@ -146,5 +187,7 @@ export function useChat(addToast, { onSessionLoaded } = {}) {
     startNewChat,
     selectSession,
     sendMessage,
+    clearCurrentChat,
+    exportCurrentChat,
   }
 }

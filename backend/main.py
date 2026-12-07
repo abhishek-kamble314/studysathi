@@ -3,11 +3,12 @@ from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from db import (
+    clear_session_messages,
     count_session_messages,
     create_session,
     ensure_session,
@@ -20,6 +21,7 @@ from db import (
     update_session_meta,
     update_session_title,
 )
+from export import export_markdown, export_pdf, export_text
 from ingest import process_pdf_uploads
 from rag import (
     MIN_SIMILARITY,
@@ -180,6 +182,53 @@ def get_session_thread(session_id: str):
     if session is None:
         raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found.")
     return session
+
+
+@app.delete("/api/sessions/{session_id}/messages")
+def delete_session_messages(session_id: str):
+    """Wipe all messages in a session and reset its conversation memory."""
+    init_db()
+    session = get_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found.")
+    deleted = clear_session_messages(session_id)
+    return {
+        "cleared": True,
+        "session_id": session_id,
+        "messages_deleted": deleted,
+    }
+
+
+@app.get("/api/sessions/{session_id}/export")
+def export_session(
+    session_id: str,
+    format: str = Query(..., description="Export format: md, txt, or pdf"),
+):
+    """Export a session's Q&A thread as Markdown, plain text, or ReportLab PDF."""
+    init_db()
+    fmt = format.strip().lower()
+    if fmt not in {"md", "txt", "pdf"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid export format. Supported formats: md, txt, pdf.",
+        )
+
+    session = get_session_with_messages(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found.")
+
+    if fmt == "md":
+        content, media_type, filename = export_markdown(session)
+    elif fmt == "txt":
+        content, media_type, filename = export_text(session)
+    else:
+        content, media_type, filename = export_pdf(session)
+
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.post("/api/chat")

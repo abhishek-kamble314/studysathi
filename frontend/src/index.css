@@ -34,6 +34,12 @@ dialog.mobile-drawer::backdrop,
 dialog.modal-dialog::backdrop {
   background: rgb(15 23 42 / 0.45);
   backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
 }
 
 /* Styled native <progress> bar */

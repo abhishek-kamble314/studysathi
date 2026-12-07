@@ -195,6 +195,16 @@ def count_session_messages(session_id: str) -> int:
     return int(row["cnt"]) if row else 0
 
 
+def clear_session_messages(session_id: str) -> int:
+    """Delete all messages for a session while keeping the session record."""
+    with get_connection() as conn:
+        cur = conn.execute(
+            "DELETE FROM messages WHERE session_id = ?",
+            (session_id,),
+        )
+        return int(cur.rowcount)
+
+
 def save_message(
     session_id: str,
     role: str,

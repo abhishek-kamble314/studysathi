@@ -11,6 +11,7 @@ studysathi/
     db.py
     rag.py
     ingest.py
+    export.py
     requirements.txt
     .env.example
   frontend/
@@ -21,7 +22,7 @@ studysathi/
   README.md
 ```
 
-## Setup & Run (Phase 4)
+## Setup & Run (Phase 5)
 
 ### 1. Environment Variables
 
@@ -52,6 +53,8 @@ Backend runs at `http://localhost:8000`:
 - `GET /api/sessions` (newest first)
 - `POST /api/sessions`
 - `GET /api/sessions/{id}`
+- `DELETE /api/sessions/{id}/messages`
+- `GET /api/sessions/{id}/export?format=md|txt|pdf`
 
 ### 3. Frontend (React + Vite + Tailwind CSS)
 

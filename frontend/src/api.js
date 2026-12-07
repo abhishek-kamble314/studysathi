@@ -133,4 +133,42 @@ export async function fetchSessionThread(sessionId, signal) {
   return response.json()
 }
 
+export async function clearSessionMessages(sessionId) {
+  const response = await fetch(
+    `${API_BASE_URL}/api/sessions/${encodeURIComponent(sessionId)}/messages`,
+    { method: 'DELETE' }
+  )
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to clear chat messages'))
+  }
+  return response.json()
+}
+
+export async function exportSessionFile(sessionId, format) {
+  const url = new URL(`${API_BASE_URL}/api/sessions/${encodeURIComponent(sessionId)}/export`)
+  url.searchParams.set('format', format)
+  const response = await fetch(url)
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to export session'))
+  }
+
+  const blob = await response.blob()
+  const disposition = response.headers.get('Content-Disposition') || ''
+  const match = disposition.match(/filename="?([^"]+)"?/i)
+  const filename = match?.[1] || `studysathi-export.${format}`
+
+  const objectUrl = URL.createObjectURL(blob)
+  try {
+    const link = document.createElement('a')
+    link.href = objectUrl
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  } finally {
+    URL.revokeObjectURL(objectUrl)
+  }
+  return filename
+}
+
 export { API_BASE_URL }
