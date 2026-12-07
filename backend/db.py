@@ -4,7 +4,8 @@ import sqlite3
 import uuid
 from typing import Any
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "studysathi.db")
+DATA_DIR = os.getenv("DATA_DIR", os.path.dirname(__file__))
+DB_PATH = os.getenv("SQLITE_DB_PATH", os.path.join(DATA_DIR, "studysathi.db"))
 
 
 def get_connection() -> sqlite3.Connection:
@@ -17,6 +18,9 @@ def get_connection() -> sqlite3.Connection:
 
 def init_db() -> None:
     """Create sessions and messages tables if they do not exist."""
+    db_dir = os.path.dirname(DB_PATH)
+    if db_dir:
+        os.makedirs(db_dir, exist_ok=True)
     with get_connection() as conn:
         conn.executescript(
             """

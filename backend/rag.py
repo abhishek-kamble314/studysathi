@@ -17,7 +17,8 @@ try:
 except ImportError:
     pass
 
-CHROMA_DIR = os.path.join(os.path.dirname(__file__), "chroma_db")
+DATA_DIR = os.getenv("DATA_DIR", os.path.dirname(__file__))
+CHROMA_DIR = os.getenv("CHROMA_DIR", os.path.join(DATA_DIR, "chroma_db"))
 EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "models/text-embedding-004")
 FALLBACK_EMBEDDING_MODEL = "models/gemini-embedding-001"
 CHAT_MODEL = os.getenv("GEMINI_CHAT_MODEL", "gemini-1.5-flash")
