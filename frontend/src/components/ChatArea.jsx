@@ -1,6 +1,6 @@
-import { BookOpenCheck } from 'lucide-react'
+import { BookOpenCheck, FileUp } from 'lucide-react'
 
-export default function ChatArea({ statusNotice }) {
+export default function ChatArea({ statusNotice, activeSubject, documentCount, onOpenUpload }) {
   return (
     <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
       <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center text-center">
@@ -13,10 +13,19 @@ export default function ChatArea({ statusNotice }) {
         </h2>
 
         <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-          Your multilingual, voice-enabled AI study companion. Upload textbooks, notes, and
-          previous-year question papers to get exam-ready answers grounded strictly in your
-          material.
+          Active subject: <strong className="text-slate-800 dark:text-slate-200">{activeSubject}</strong>{' '}
+          ({documentCount} PDF{documentCount === 1 ? '' : 's'} indexed). Upload textbooks, notes,
+          and question papers so answers are grounded strictly in your material.
         </p>
+
+        <button
+          type="button"
+          onClick={onOpenUpload}
+          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+        >
+          <FileUp className="h-4 w-4" aria-hidden="true" />
+          Upload Study PDFs
+        </button>
 
         {statusNotice && (
           <p

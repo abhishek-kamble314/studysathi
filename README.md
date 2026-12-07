@@ -8,6 +8,8 @@ Multilingual, voice-enabled AI study companion for students that answers **only*
 studysathi/
   backend/
     main.py
+    rag.py
+    ingest.py
     requirements.txt
     .env.example
   frontend/
@@ -18,11 +20,11 @@ studysathi/
   README.md
 ```
 
-## Setup & Run (Phase 1)
+## Setup & Run (Phase 2)
 
 ### 1. Environment Variables
 
-Copy `backend/.env.example` to `backend/.env` and fill in your API keys:
+Copy `backend/.env.example` to `backend/.env` and add your `GEMINI_API_KEY` (required for embeddings):
 
 ```bash
 cp backend/.env.example backend/.env
@@ -39,7 +41,12 @@ pip install -r requirements.txt
 uvicorn main:app --reload
 ```
 
-Backend runs at `http://localhost:8000` (`GET /health`).
+Backend runs at `http://localhost:8000`:
+- `GET /health`
+- `GET /api/subjects`
+- `POST /api/documents/upload` (multipart `files[]` + `subject`, PDF only, max 20 MB/file)
+- `GET /api/documents?subject=X`
+- `DELETE /api/documents?subject=X&file_name=Y`
 
 ### 3. Frontend (React + Vite + Tailwind CSS)
 

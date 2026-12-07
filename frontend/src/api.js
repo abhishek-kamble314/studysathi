@@ -1,9 +1,89 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
+async function parseErrorMessage(response, fallback) {
+  try {
+    const data = await response.json()
+    if (data?.detail) return typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)
+    if (data?.message) return data.message
+  } catch {
+    // Ignore non-JSON bodies
+  }
+  return `${fallback} (${response.status})`
+}
+
 export async function fetchHealth(signal) {
   const response = await fetch(`${API_BASE_URL}/health`, { signal })
   if (!response.ok) {
-    throw new Error(`Health check failed (${response.status})`)
+    throw new Error(await parseErrorMessage(response, 'Health check failed'))
+  }
+  return response.json()
+}
+
+export async function fetchSubjects(signal) {
+  const response = await fetch(`${API_BASE_URL}/api/subjects`, { signal })
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to load subjects'))
+  }
+  return response.json()
+}
+
+export async function fetchDocuments(subject, signal) {
+  const url = new URL(`${API_BASE_URL}/api/documents`)
+  url.searchParams.set('subject', subject)
+  const response = await fetch(url, { signal })
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to load documents'))
+  }
+  return response.json()
+}
+
+export function uploadDocuments(subject, files, onProgress) {
+  return new Promise((resolve, reject) => {
+    const formData = new FormData()
+    formData.append('subject', subject)
+    for (const file of files) {
+      formData.append('files[]', file)
+    }
+
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', `${API_BASE_URL}/api/documents/upload`)
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && typeof onProgress === 'function') {
+        const percent = Math.round((event.loaded / event.total) * 100)
+        onProgress(percent)
+      }
+    }
+
+    xhr.onload = () => {
+      let body = {}
+      try {
+        body = JSON.parse(xhr.responseText || '{}')
+      } catch {
+        body = {}
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(body)
+      } else {
+        reject(new Error(body.detail || `Upload failed (${xhr.status})`))
+      }
+    }
+
+    xhr.onerror = () => {
+      reject(new Error('Network error while uploading PDFs. Check that the backend is running.'))
+    }
+
+    xhr.send(formData)
+  })
+}
+
+export async function deleteDocument(subject, fileName) {
+  const url = new URL(`${API_BASE_URL}/api/documents`)
+  url.searchParams.set('subject', subject)
+  url.searchParams.set('file_name', fileName)
+  const response = await fetch(url, { method: 'DELETE' })
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to delete document'))
   }
   return response.json()
 }

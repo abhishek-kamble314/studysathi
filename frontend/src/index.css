@@ -30,9 +30,64 @@ dialog.mobile-drawer {
   background: transparent;
 }
 
-dialog.mobile-drawer::backdrop {
+dialog.mobile-drawer::backdrop,
+dialog.modal-dialog::backdrop {
   background: rgb(15 23 42 / 0.45);
   backdrop-filter: blur(2px);
+}
+
+/* Styled native <progress> bar */
+progress.styled-progress {
+  appearance: none;
+  border: 0 solid;
+  border-radius: 1e5px;
+  overflow: clip;
+  container-type: inline-size;
+  background: light-dark(#e2e8f0, #1e293b);
+}
+
+progress.styled-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.styled-progress::-webkit-progress-value {
+  background: #4f46e5;
+  border-radius: 1e5px;
+  transition: inline-size 0.25s ease;
+}
+
+progress.styled-progress::-moz-progress-bar {
+  background: #4f46e5;
+  border-radius: 1e5px;
+  transition: inline-size 0.25s ease;
+}
+
+progress.styled-progress:indeterminate::-webkit-progress-value {
+  inline-size: 35%;
+  margin-right: auto;
+  animation: progress-indeterminate 1.4s infinite linear;
+}
+
+progress.styled-progress:indeterminate::-moz-progress-bar {
+  inline-size: 35%;
+  margin-right: auto;
+  animation: progress-indeterminate 1.4s infinite linear;
+}
+
+@keyframes progress-indeterminate {
+  from {
+    translate: -100%;
+  }
+  to {
+    translate: 100cqi;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.styled-progress:indeterminate::-webkit-progress-value,
+  progress.styled-progress:indeterminate::-moz-progress-bar {
+    animation-duration: 8s;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
