@@ -35,6 +35,7 @@ from rag import (
     normalize_subject,
     retrieve_top_chunks,
 )
+from voice import VoiceError, transcribe_audio_bytes
 
 load_dotenv()
 
@@ -77,6 +78,11 @@ class CreateSessionRequest(BaseModel):
 
 @app.exception_handler(RAGError)
 async def rag_error_handler(_request: Request, exc: RAGError):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+
+
+@app.exception_handler(VoiceError)
+async def voice_error_handler(_request: Request, exc: VoiceError):
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
 
 
@@ -275,3 +281,24 @@ def chat(payload: ChatRequest):
         update_session_title(session_id, session_title)
 
     return {"answer": answer, "sources": sources, "session_title": session_title}
+
+
+@app.post("/api/voice/transcribe")
+async def voice_transcribe(request: Request):
+    """Transcribe a push-to-talk audio blob via Groq Whisper."""
+    form = await request.form()
+    audio_item = form.get("audio") or form.get("file")
+    if not isinstance(audio_item, (UploadFile, StarletteUploadFile)):
+        raise HTTPException(status_code=400, detail="An audio file field ('audio') is required.")
+
+    language_val = form.get("language")
+    language_hint = language_val if isinstance(language_val, str) else None
+
+    audio_bytes = await audio_item.read()
+    text = transcribe_audio_bytes(
+        audio_bytes=audio_bytes,
+        filename=audio_item.filename,
+        content_type=audio_item.content_type,
+        language_hint=language_hint,
+    )
+    return {"text": text}

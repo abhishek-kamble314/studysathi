@@ -34,6 +34,9 @@ export default function ChatArea({
   onOpenUpload,
   onSelectPrompt,
   onSourceClick,
+  speakingMessageId,
+  voiceNotice,
+  onToggleSpeak,
 }) {
   const bottomRef = useRef(null)
 
@@ -96,7 +99,14 @@ export default function ChatArea({
     <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
       <div className="mx-auto max-w-3xl space-y-5">
         {messages.map((msg) => (
-          <MessageBubble key={msg.id} message={msg} onSourceClick={onSourceClick} />
+          <MessageBubble
+            key={msg.id}
+            message={msg}
+            onSourceClick={onSourceClick}
+            isSpeaking={speakingMessageId === msg.id}
+            voiceNotice={voiceNotice?.messageId === msg.id ? voiceNotice.text : null}
+            onToggleSpeak={onToggleSpeak}
+          />
         ))}
         {isLoading && <LoadingSkeleton />}
         <div ref={bottomRef} />

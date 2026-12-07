@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import rehypeHighlight from 'rehype-highlight'
-import { BookOpen, Check, Copy, FileText } from 'lucide-react'
+import { BookOpen, Check, Copy, FileText, Square, Volume2 } from 'lucide-react'
 
 function CodeBlock({ children, ...props }) {
   const preRef = useRef(null)
@@ -55,7 +55,13 @@ function CodeBlock({ children, ...props }) {
   )
 }
 
-export default function MessageBubble({ message, onSourceClick }) {
+export default function MessageBubble({
+  message,
+  onSourceClick,
+  isSpeaking = false,
+  voiceNotice = null,
+  onToggleSpeak,
+}) {
   const isUser = message.role === 'user'
 
   if (isUser) {
@@ -77,7 +83,7 @@ export default function MessageBubble({ message, onSourceClick }) {
         <BookOpen className="h-4 w-4" />
       </div>
 
-      <div className="min-w-0 max-w-[90%] flex-1 space-y-2.5 sm:max-w-[82%]">
+      <div className="min-w-0 max-w-[90%] flex-1 space-y-2 sm:max-w-[82%]">
         <div className="markdown-body rounded-2xl rounded-tl-sm border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-relaxed text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
           <ReactMarkdown
             remarkPlugins={[remarkGfm, remarkMath]}
@@ -90,9 +96,27 @@ export default function MessageBubble({ message, onSourceClick }) {
           </ReactMarkdown>
         </div>
 
-        {Array.isArray(message.sources) && message.sources.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5" aria-label="Cited sources">
-            {message.sources.map((src, idx) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onToggleSpeak?.(message)}
+            aria-pressed={isSpeaking}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-indigo-600 ${
+              isSpeaking
+                ? 'border-indigo-300 bg-indigo-600 text-white dark:border-indigo-700'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+            }`}
+          >
+            {isSpeaking ? (
+              <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>{isSpeaking ? 'Stop' : 'Listen'}</span>
+          </button>
+
+          {Array.isArray(message.sources) &&
+            message.sources.map((src, idx) => (
               <button
                 key={`${src.file}-${src.page}-${idx}`}
                 type="button"
@@ -104,7 +128,12 @@ export default function MessageBubble({ message, onSourceClick }) {
                 <span className="opacity-75">· Page {src.page}</span>
               </button>
             ))}
-          </div>
+        </div>
+
+        {voiceNotice && (
+          <p className="text-[11px] text-amber-700 dark:text-amber-300" role="status">
+            {voiceNotice}
+          </p>
         )}
       </div>
     </div>

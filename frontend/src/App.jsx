@@ -10,6 +10,7 @@ import { useHealth } from './hooks/useHealth'
 import { useToasts } from './hooks/useToasts'
 import { useDocuments } from './hooks/useDocuments'
 import { useChat } from './hooks/useChat'
+import { useSpeechSynthesis } from './hooks/useSpeechSynthesis'
 
 export default function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
@@ -53,11 +54,14 @@ export default function App() {
     exportCurrentChat,
   } = useChat(addToast, { onSessionLoaded: handleSessionLoaded })
 
+  const { speakingMessageId, voiceNotice, toggleSpeak, stopSpeaking } = useSpeechSynthesis()
+
   function handleSend(text) {
     sendMessage(text, activeSubject, 'English')
   }
 
   function handleNewChat() {
+    stopSpeaking()
     startNewChat(activeSubject, 'English')
   }
 
@@ -73,7 +77,12 @@ export default function App() {
 
   async function handleConfirmClear() {
     setIsClearConfirmOpen(false)
+    stopSpeaking()
     await clearCurrentChat()
+  }
+
+  function handleToggleSpeak(msg) {
+    toggleSpeak(msg.id, msg.content, 'English')
   }
 
   return (
@@ -112,8 +121,16 @@ export default function App() {
           onOpenUpload={() => setIsUploadOpen(true)}
           onSelectPrompt={handleSend}
           onSourceClick={handleSourceClick}
+          speakingMessageId={speakingMessageId}
+          voiceNotice={voiceNotice}
+          onToggleSpeak={handleToggleSpeak}
         />
-        <InputBar onSend={handleSend} isLoading={isLoading} />
+        <InputBar
+          onSend={handleSend}
+          isLoading={isLoading}
+          language="English"
+          addToast={addToast}
+        />
       </div>
 
       <UploadPanel

@@ -11,6 +11,7 @@ studysathi/
     db.py
     rag.py
     ingest.py
+    voice.py
     export.py
     requirements.txt
     .env.example
@@ -22,11 +23,11 @@ studysathi/
   README.md
 ```
 
-## Setup & Run (Phase 5)
+## Setup & Run (Phase 6)
 
 ### 1. Environment Variables
 
-Copy `backend/.env.example` to `backend/.env` and add your `GEMINI_API_KEY` (required for embeddings and Gemini 1.5 Flash answers):
+Copy `backend/.env.example` to `backend/.env` and add both `GEMINI_API_KEY` and `GROQ_API_KEY` (required for Groq Whisper voice transcription):
 
 ```bash
 cp backend/.env.example backend/.env
@@ -55,6 +56,7 @@ Backend runs at `http://localhost:8000`:
 - `GET /api/sessions/{id}`
 - `DELETE /api/sessions/{id}/messages`
 - `GET /api/sessions/{id}/export?format=md|txt|pdf`
+- `POST /api/voice/transcribe` (multipart `audio` + optional `language` hint)
 
 ### 3. Frontend (React + Vite + Tailwind CSS)
 

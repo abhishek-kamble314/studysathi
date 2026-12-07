@@ -171,4 +171,21 @@ export async function exportSessionFile(sessionId, format) {
   return filename
 }
 
+export async function transcribeAudio(audioBlob, language) {
+  const formData = new FormData()
+  formData.append('audio', audioBlob, 'recording.webm')
+  if (language) {
+    formData.append('language', language)
+  }
+
+  const response = await fetch(`${API_BASE_URL}/api/voice/transcribe`, {
+    method: 'POST',
+    body: formData,
+  })
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Voice transcription failed'))
+  }
+  return response.json()
+}
+
 export { API_BASE_URL }
