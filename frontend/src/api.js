@@ -88,4 +88,21 @@ export async function deleteDocument(subject, fileName) {
   return response.json()
 }
 
+export async function sendChatMessage({ sessionId, message, subject, language }) {
+  const response = await fetch(`${API_BASE_URL}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      session_id: sessionId,
+      message,
+      subject,
+      language,
+    }),
+  })
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to get AI response'))
+  }
+  return response.json()
+}
+
 export { API_BASE_URL }

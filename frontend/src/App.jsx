@@ -8,11 +8,11 @@ import ToastContainer from './components/ToastContainer'
 import { useHealth } from './hooks/useHealth'
 import { useToasts } from './hooks/useToasts'
 import { useDocuments } from './hooks/useDocuments'
+import { useChat } from './hooks/useChat'
 
 export default function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isUploadOpen, setIsUploadOpen] = useState(false)
-  const [statusNotice, setStatusNotice] = useState('')
   const healthStatus = useHealth()
   const { toasts, addToast, dismissToast } = useToasts()
   const {
@@ -28,11 +28,20 @@ export default function App() {
     uploadFiles,
     removeDocument,
   } = useDocuments(addToast)
+  const { messages, isLoading, sendMessage } = useChat(addToast)
 
   function handleSend(text) {
-    setStatusNotice(
-      `Phase 2 PDF ingestion is active for "${activeSubject}". Received "${text}" — grounded AI chat will be enabled in Phase 3.`
-    )
+    sendMessage(text, activeSubject, 'English')
+  }
+
+  function handleSourceClick(src) {
+    setIsUploadOpen(true)
+    addToast({
+      type: 'info',
+      title: `Source: ${src.file}`,
+      message: `Cited from Page ${src.page} in ${activeSubject}.`,
+      duration: 4000,
+    })
   }
 
   return (
@@ -56,12 +65,15 @@ export default function App() {
           onOpenUpload={() => setIsUploadOpen(true)}
         />
         <ChatArea
-          statusNotice={statusNotice}
+          messages={messages}
+          isLoading={isLoading}
           activeSubject={activeSubject}
           documentCount={documents.length}
           onOpenUpload={() => setIsUploadOpen(true)}
+          onSelectPrompt={handleSend}
+          onSourceClick={handleSourceClick}
         />
-        <InputBar onSend={handleSend} />
+        <InputBar onSend={handleSend} isLoading={isLoading} />
       </div>
 
       <UploadPanel

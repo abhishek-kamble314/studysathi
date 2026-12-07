@@ -8,6 +8,7 @@ Multilingual, voice-enabled AI study companion for students that answers **only*
 studysathi/
   backend/
     main.py
+    db.py
     rag.py
     ingest.py
     requirements.txt
@@ -20,11 +21,11 @@ studysathi/
   README.md
 ```
 
-## Setup & Run (Phase 2)
+## Setup & Run (Phase 3)
 
 ### 1. Environment Variables
 
-Copy `backend/.env.example` to `backend/.env` and add your `GEMINI_API_KEY` (required for embeddings):
+Copy `backend/.env.example` to `backend/.env` and add your `GEMINI_API_KEY` (required for embeddings and Gemini 1.5 Flash answers):
 
 ```bash
 cp backend/.env.example backend/.env
@@ -47,6 +48,7 @@ Backend runs at `http://localhost:8000`:
 - `POST /api/documents/upload` (multipart `files[]` + `subject`, PDF only, max 20 MB/file)
 - `GET /api/documents?subject=X`
 - `DELETE /api/documents?subject=X&file_name=Y`
+- `POST /api/chat` (`{session_id, message, subject, language}`)
 
 ### 3. Frontend (React + Vite + Tailwind CSS)
 

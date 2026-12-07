@@ -20,7 +20,25 @@ except ImportError:
 CHROMA_DIR = os.path.join(os.path.dirname(__file__), "chroma_db")
 EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL", "models/text-embedding-004")
 FALLBACK_EMBEDDING_MODEL = "models/gemini-embedding-001"
+CHAT_MODEL = os.getenv("GEMINI_CHAT_MODEL", "gemini-1.5-flash")
 EMBED_BATCH_SIZE = 50
+MIN_SIMILARITY = float(os.getenv("RAG_MIN_SIMILARITY", "0.32"))
+OUTSIDE_MATERIAL_REPLY = (
+    "This topic is outside your uploaded material. Please upload the relevant notes or textbook."
+)
+
+SYSTEM_PROMPT = (
+    "You are StudySathi, a personal tutor for exam preparation. "
+    "Answer ONLY using the provided context from the student's uploaded documents. "
+    "If the answer is not in the context, reply: 'This topic is outside your uploaded material. "
+    "Please upload the relevant notes or textbook.' Never invent formulas, definitions, or exam patterns. "
+    "Format answers for exams: a short definition, bullet points, step-by-step derivation or working where relevant, "
+    "then a 'Key Takeaways' section. Cite every claim as [Source: file_name, Page N]. "
+    "Reply in the language requested by the student, but keep technical terms, formulas, and code syntax in standard English "
+    "(for example Deadlock, Normalization, Time Complexity) so the student uses correct exam terminology. "
+    "Questions may be in English, Hindi, Kannada, Marathi, Tamil, Telugu, or mixed styles like Hinglish; understand them all. "
+    "For questions about previous-year papers, identify repeated questions and their marks when the context shows them."
+)
 
 
 class RAGError(Exception):
@@ -264,3 +282,134 @@ def list_subjects() -> list[str]:
         if sub:
             subjects.add(sub)
     return sorted(subjects, key=lambda s: (s != "General", s.lower()))
+
+
+def retrieve_top_chunks(
+    subject: str,
+    query: str,
+    top_k: int = 5,
+) -> tuple[list[dict[str, Any]], float]:
+    """Embed query and retrieve top-k chunks + best cosine similarity for a subject."""
+    clean_subject = normalize_subject(subject)
+    collection = get_subject_collection(clean_subject, create=False)
+    if collection is None or collection.count() == 0:
+        return [], 0.0
+
+    query_vec = embed_query(query)
+    n_results = min(top_k, collection.count())
+    res = collection.query(
+        query_embeddings=[query_vec],
+        n_results=n_results,
+        include=["documents", "metadatas", "distances"],
+    )
+
+    docs = (res.get("documents") or [[]])[0]
+    metas = (res.get("metadatas") or [[]])[0]
+    dists = (res.get("distances") or [[]])[0]
+
+    chunks: list[dict[str, Any]] = []
+    best_similarity = 0.0
+    for text, meta, dist in zip(docs, metas, dists):
+        similarity = max(0.0, 1.0 - float(dist)) if dist is not None else 0.0
+        if similarity > best_similarity:
+            best_similarity = similarity
+        chunks.append(
+            {
+                "text": text,
+                "file_name": (meta or {}).get("file_name", "Unknown"),
+                "page_number": int((meta or {}).get("page_number", 1)),
+                "similarity": similarity,
+            }
+        )
+
+    return chunks, best_similarity
+
+
+def _map_gemini_chat_error(exc: Exception) -> RAGError:
+    err_msg = str(exc).lower()
+    if "quota" in err_msg or "429" in err_msg or "rate" in err_msg or "resourceexhausted" in err_msg:
+        return RAGError(
+            "Gemini API rate limit reached. Please wait a few seconds and try again.",
+            status_code=429,
+        )
+    if "api key" in err_msg or "401" in err_msg or "403" in err_msg or "permission" in err_msg:
+        return RAGError(
+            "Gemini API key is invalid or unauthorized. Check GEMINI_API_KEY in backend/.env.",
+            status_code=401,
+        )
+    if "timeout" in err_msg or "deadline" in err_msg or "connection" in err_msg:
+        return RAGError(
+            "Could not reach Gemini API in time. Please check your network and retry.",
+            status_code=504,
+        )
+    return RAGError(f"AI generation failed: {exc}", status_code=502)
+
+
+def _deduplicate_sources(chunks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[tuple[str, int]] = set()
+    sources: list[dict[str, Any]] = []
+    for chunk in chunks:
+        key = (chunk["file_name"], int(chunk["page_number"]))
+        if key not in seen:
+            seen.add(key)
+            sources.append({"file": chunk["file_name"], "page": int(chunk["page_number"])})
+    return sources
+
+
+def generate_grounded_answer(
+    message: str,
+    chunks: list[dict[str, Any]],
+    history: list[dict[str, Any]],
+    language: str = "English",
+) -> tuple[str, list[dict[str, Any]]]:
+    """Generate a grounded exam-ready answer using Gemini 1.5 Flash."""
+    _configure_gemini()
+
+    context_blocks = [
+        f"[Source: {c['file_name']}, Page {c['page_number']}]\n{c['text']}"
+        for c in chunks
+    ]
+    context_text = "\n\n---\n\n".join(context_blocks)
+
+    history_lines: list[str] = []
+    for msg in history[-6:]:
+        role_label = "Student" if msg["role"] == "user" else "StudySathi"
+        history_lines.append(f"{role_label}: {msg['content']}")
+    history_text = "\n".join(history_lines) if history_lines else "None"
+
+    clean_language = (language or "English").strip() or "English"
+    lang_instruction = (
+        "Auto-detect the student's question language and reply in that same language"
+        if clean_language.lower() == "auto-detect"
+        else f"Reply in {clean_language}"
+    )
+
+    user_prompt = (
+        f"Language instruction: {lang_instruction}. "
+        "Keep technical terms, formulas, and code syntax in standard English.\n\n"
+        f"Recent conversation (last 6 messages):\n{history_text}\n\n"
+        f"Uploaded document context:\n{context_text}\n\n"
+        f"Student question:\n{message}"
+    )
+
+    try:
+        model = genai.GenerativeModel(
+            model_name=CHAT_MODEL,
+            system_instruction=SYSTEM_PROMPT,
+        )
+        response = model.generate_content(user_prompt)
+        answer = (getattr(response, "text", None) or "").strip()
+        if not answer:
+            raise RAGError(
+                "Gemini returned an empty response. Please rephrase your question and try again.",
+                status_code=502,
+            )
+    except RAGError:
+        raise
+    except Exception as exc:
+        raise _map_gemini_chat_error(exc) from exc
+
+    if OUTSIDE_MATERIAL_REPLY.lower() in answer.lower() and len(answer) < 180:
+        return OUTSIDE_MATERIAL_REPLY, []
+
+    return answer, _deduplicate_sources(chunks)

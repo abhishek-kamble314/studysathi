@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { SendHorizontal } from 'lucide-react'
 
-export default function InputBar({ onSend }) {
+export default function InputBar({ onSend, isLoading }) {
   const [value, setValue] = useState('')
 
   function handleSubmit(event) {
     event.preventDefault()
     const trimmed = value.trim()
-    if (!trimmed) return
+    if (!trimmed || isLoading) return
     onSend(trimmed)
     setValue('')
   }
@@ -37,7 +37,7 @@ export default function InputBar({ onSend }) {
 
         <button
           type="submit"
-          disabled={!value.trim()}
+          disabled={!value.trim() || isLoading}
           aria-label="Send message"
           className="inline-flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
         >
