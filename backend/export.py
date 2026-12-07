@@ -1,4 +1,5 @@
 import io
+import os
 import re
 from datetime import datetime, timezone
 from typing import Any
@@ -8,7 +9,66 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Paragraph, Preformatted, SimpleDocTemplate, Spacer
+
+FONTS_DIR = os.path.join(os.path.dirname(__file__), "fonts")
+
+_FONT_FILES = {
+    "NotoSans": "NotoSans-Regular.ttf",
+    "NotoSansBold": "NotoSans-Bold.ttf",
+    "NotoDevanagari": "NotoSansDevanagari-Regular.ttf",
+    "NotoKannada": "NotoSansKannada-Regular.ttf",
+    "NotoTamil": "NotoSansTamil-Regular.ttf",
+    "NotoTelugu": "NotoSansTelugu-Regular.ttf",
+}
+
+_REGISTERED_FONTS: set[str] = set()
+_FONTS_INITIALIZED = False
+
+
+def _ensure_pdf_fonts() -> tuple[str, str]:
+    """Register bundled Noto Sans Latin + Indic fonts and return (base_font, bold_font)."""
+    global _FONTS_INITIALIZED
+    if not _FONTS_INITIALIZED:
+        for font_name, filename in _FONT_FILES.items():
+            font_path = os.path.join(FONTS_DIR, filename)
+            if os.path.isfile(font_path):
+                try:
+                    pdfmetrics.registerFont(TTFont(font_name, font_path))
+                    _REGISTERED_FONTS.add(font_name)
+                except Exception:
+                    pass
+        _FONTS_INITIALIZED = True
+
+    base_font = "NotoSans" if "NotoSans" in _REGISTERED_FONTS else "Helvetica"
+    bold_font = "NotoSansBold" if "NotoSansBold" in _REGISTERED_FONTS else "Helvetica-Bold"
+    return base_font, bold_font
+
+
+_INDIC_RUN_RE = re.compile(
+    r"([\u0900-\u097F]+|[\u0C80-\u0CFF]+|[\u0B80-\u0BFF]+|[\u0C00-\u0C7F]+)"
+)
+
+
+def _apply_indic_fonts(escaped_xml: str) -> str:
+    """Wrap Devanagari, Kannada, Tamil, and Telugu runs in their bundled Noto Sans font tags."""
+
+    def _replace(match: re.Match) -> str:
+        run = match.group(0)
+        code = ord(run[0])
+        if 0x0900 <= code <= 0x097F and "NotoDevanagari" in _REGISTERED_FONTS:
+            return f'<font name="NotoDevanagari">{run}</font>'
+        if 0x0C80 <= code <= 0x0CFF and "NotoKannada" in _REGISTERED_FONTS:
+            return f'<font name="NotoKannada">{run}</font>'
+        if 0x0B80 <= code <= 0x0BFF and "NotoTamil" in _REGISTERED_FONTS:
+            return f'<font name="NotoTamil">{run}</font>'
+        if 0x0C00 <= code <= 0x0C7F and "NotoTelugu" in _REGISTERED_FONTS:
+            return f'<font name="NotoTelugu">{run}</font>'
+        return run
+
+    return _INDIC_RUN_RE.sub(_replace, escaped_xml)
 
 
 def _format_date(raw_ts: str | None) -> str:
@@ -132,35 +192,36 @@ def export_text(session: dict[str, Any]) -> tuple[bytes, str, str]:
     return "\n".join(lines).encode("utf-8"), "text/plain; charset=utf-8", filename
 
 
-# Splits text into normal prose vs fenced code blocks (```...```) or display math ($$...$$)
 _BLOCK_SPLIT_RE = re.compile(r"(```[\s\S]*?```|\$\$[\s\S]*?\$\$)", re.MULTILINE)
 _INLINE_MONO_RE = re.compile(r"(`[^`\n]+`|\$[^$\n]+\$)")
 
 
-def _render_inline_markup(text: str, mono_font: str = "Courier") -> str:
-    """Escape XML and style inline `code` and $formula$ spans in monospace."""
+def _format_prose_xml(text: str, bold_font: str) -> str:
+    escaped = escape(text)
+    escaped = re.sub(r"\*\*(.+?)\*\*", rf'<font name="{bold_font}">\1</font>', escaped)
+    return _apply_indic_fonts(escaped)
+
+
+def _render_inline_markup(text: str, bold_font: str = "Helvetica-Bold", mono_font: str = "Courier") -> str:
+    """Escape XML, style inline `code`/$formula$ in monospace, and apply Indic fonts."""
     parts: list[str] = []
     last = 0
     for match in _INLINE_MONO_RE.finditer(text):
         if match.start() > last:
-            parts.append(_format_bold_italics(escape(text[last : match.start()])))
+            parts.append(_format_prose_xml(text[last : match.start()], bold_font))
         token = match.group(0)
         inner = token[1:-1]
         parts.append(f'<font name="{mono_font}">{escape(inner)}</font>')
         last = match.end()
     if last < len(text):
-        parts.append(_format_bold_italics(escape(text[last:])))
+        parts.append(_format_prose_xml(text[last:], bold_font))
     return "".join(parts)
 
 
-def _format_bold_italics(escaped_text: str) -> str:
-    # Convert simple markdown **bold** to ReportLab <b>bold</b> safely on already-escaped text.
-    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", escaped_text)
-
-
 def _draw_page_footer(canvas, doc) -> None:
+    base_font, _ = _ensure_pdf_fonts()
     canvas.saveState()
-    canvas.setFont("Helvetica", 8.5)
+    canvas.setFont(base_font, 8.5)
     canvas.setFillColor(colors.HexColor("#64748b"))
     page_num = canvas.getPageNumber()
     canvas.drawRightString(
@@ -172,7 +233,9 @@ def _draw_page_footer(canvas, doc) -> None:
 
 
 def export_pdf(session: dict[str, Any]) -> tuple[bytes, str, str]:
-    """Export session thread as a formatted PDF using ReportLab."""
+    """Export session thread as a formatted PDF using ReportLab with bundled Noto Sans fonts."""
+    base_font, bold_font = _ensure_pdf_fonts()
+
     title = session.get("title") or "StudySathi Session"
     subject = session.get("subject") or "General"
     date_str = _format_date(session.get("created_at"))
@@ -193,7 +256,7 @@ def export_pdf(session: dict[str, Any]) -> tuple[bytes, str, str]:
     title_style = ParagraphStyle(
         "SS_Title",
         parent=styles["Heading1"],
-        fontName="Helvetica-Bold",
+        fontName=bold_font,
         fontSize=16,
         leading=20,
         textColor=colors.HexColor("#1e293b"),
@@ -202,7 +265,7 @@ def export_pdf(session: dict[str, Any]) -> tuple[bytes, str, str]:
     meta_style = ParagraphStyle(
         "SS_Meta",
         parent=styles["Normal"],
-        fontName="Helvetica",
+        fontName=base_font,
         fontSize=9.5,
         leading=13,
         textColor=colors.HexColor("#475569"),
@@ -211,7 +274,7 @@ def export_pdf(session: dict[str, Any]) -> tuple[bytes, str, str]:
     question_style = ParagraphStyle(
         "SS_Question",
         parent=styles["Heading2"],
-        fontName="Helvetica-Bold",
+        fontName=bold_font,
         fontSize=11,
         leading=15,
         textColor=colors.HexColor("#312e81"),
@@ -223,9 +286,9 @@ def export_pdf(session: dict[str, Any]) -> tuple[bytes, str, str]:
     body_style = ParagraphStyle(
         "SS_Body",
         parent=styles["Normal"],
-        fontName="Helvetica",
+        fontName=base_font,
         fontSize=10,
-        leading=14,
+        leading=14.5,
         textColor=colors.HexColor("#0f172a"),
         spaceAfter=6,
     )
@@ -246,7 +309,7 @@ def export_pdf(session: dict[str, Any]) -> tuple[bytes, str, str]:
     source_style = ParagraphStyle(
         "SS_Source",
         parent=styles["Normal"],
-        fontName="Helvetica-Oblique",
+        fontName=base_font,
         fontSize=8.5,
         leading=12,
         textColor=colors.HexColor("#475569"),
@@ -255,15 +318,20 @@ def export_pdf(session: dict[str, Any]) -> tuple[bytes, str, str]:
     )
 
     story: list[Any] = [
-        Paragraph(escape(title), title_style),
-        Paragraph(f"Subject: <b>{escape(subject)}</b> &nbsp;|&nbsp; Date: {escape(date_str)}", meta_style),
+        Paragraph(_apply_indic_fonts(escape(title)), title_style),
+        Paragraph(
+            f"Subject: <font name=\"{bold_font}\">{_apply_indic_fonts(escape(subject))}</font>"
+            f" &nbsp;|&nbsp; Date: {escape(date_str)}",
+            meta_style,
+        ),
     ]
 
     if not blocks:
         story.append(Paragraph("No messages in this session yet.", body_style))
     else:
         for idx, block in enumerate(blocks, start=1):
-            story.append(Paragraph(f"Q{idx}: {escape(block['question'])}", question_style))
+            q_xml = _apply_indic_fonts(escape(block["question"]))
+            story.append(Paragraph(f"Q{idx}: {q_xml}", question_style))
 
             answer_text = block["answer"] or ""
             for segment in _BLOCK_SPLIT_RE.split(answer_text):
@@ -286,13 +354,22 @@ def export_pdf(session: dict[str, Any]) -> tuple[bytes, str, str]:
                             continue
                         clean_heading = re.sub(r"^#{1,6}\s*", "", line_stripped)
                         if line_stripped.startswith("#"):
-                            story.append(Paragraph(f"<b>{_render_inline_markup(clean_heading)}</b>", body_style))
+                            story.append(
+                                Paragraph(
+                                    f'<font name="{bold_font}">{_render_inline_markup(clean_heading, bold_font)}</font>',
+                                    body_style,
+                                )
+                            )
                         else:
-                            story.append(Paragraph(_render_inline_markup(line_stripped), body_style))
+                            story.append(
+                                Paragraph(_render_inline_markup(line_stripped, bold_font), body_style)
+                            )
 
             sources_str = _format_sources_line(block["sources"])
             if sources_str:
-                story.append(Paragraph(f"Sources: {escape(sources_str)}", source_style))
+                story.append(
+                    Paragraph(f"Sources: {_apply_indic_fonts(escape(sources_str))}", source_style)
+                )
             else:
                 story.append(Spacer(1, 6))
 

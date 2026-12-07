@@ -133,6 +133,18 @@ export async function fetchSessionThread(sessionId, signal) {
   return response.json()
 }
 
+export async function updateSessionPreferences(sessionId, { subject, language }) {
+  const response = await fetch(`${API_BASE_URL}/api/sessions/${encodeURIComponent(sessionId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ subject, language }),
+  })
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to update session preferences'))
+  }
+  return response.json()
+}
+
 export async function clearSessionMessages(sessionId) {
   const response = await fetch(
     `${API_BASE_URL}/api/sessions/${encodeURIComponent(sessionId)}/messages`,

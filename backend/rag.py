@@ -284,36 +284,49 @@ def list_subjects() -> list[str]:
     return sorted(subjects, key=lambda s: (s != "General", s.lower()))
 
 
-def retrieve_top_chunks(
-    subject: str,
-    query: str,
-    top_k: int = 5,
-) -> tuple[list[dict[str, Any]], float]:
-    """Embed query and retrieve top-k chunks + best cosine similarity for a subject."""
-    clean_subject = normalize_subject(subject)
-    collection = get_subject_collection(clean_subject, create=False)
-    if collection is None or collection.count() == 0:
-        return [], 0.0
+def _needs_english_translation(query: str, language: str = "English") -> bool:
+    """Detect non-ASCII scripts or non-English language selection for cross-lingual retrieval."""
+    if any(ord(ch) > 127 for ch in query):
+        return True
+    clean_lang = (language or "English").strip().lower()
+    return clean_lang not in ("", "english")
 
-    query_vec = embed_query(query)
-    n_results = min(top_k, collection.count())
+
+def _translate_query_to_english(query: str) -> str | None:
+    """Translate an Indic/Hinglish student question into English search keywords for vector retrieval."""
+    try:
+        _configure_gemini()
+        model = genai.GenerativeModel(model_name=CHAT_MODEL)
+        prompt = (
+            "Translate or rewrite this student study question into a concise English search query "
+            "for finding relevant passages in English textbooks or notes. Keep technical terms in English. "
+            "Return ONLY the English query text.\n\n"
+            f"Question: {query.strip()[:600]}"
+        )
+        response = model.generate_content(prompt)
+        translated = (getattr(response, "text", None) or "").strip()
+        if not translated or translated.lower() == query.strip().lower():
+            return None
+        return translated
+    except Exception:
+        return None
+
+
+def _query_collection(collection: Any, query_text: str, n_results: int) -> list[dict[str, Any]]:
+    query_vec = embed_query(query_text)
     res = collection.query(
         query_embeddings=[query_vec],
         n_results=n_results,
         include=["documents", "metadatas", "distances"],
     )
-
     docs = (res.get("documents") or [[]])[0]
     metas = (res.get("metadatas") or [[]])[0]
     dists = (res.get("distances") or [[]])[0]
 
-    chunks: list[dict[str, Any]] = []
-    best_similarity = 0.0
+    hits: list[dict[str, Any]] = []
     for text, meta, dist in zip(docs, metas, dists):
         similarity = max(0.0, 1.0 - float(dist)) if dist is not None else 0.0
-        if similarity > best_similarity:
-            best_similarity = similarity
-        chunks.append(
+        hits.append(
             {
                 "text": text,
                 "file_name": (meta or {}).get("file_name", "Unknown"),
@@ -321,8 +334,39 @@ def retrieve_top_chunks(
                 "similarity": similarity,
             }
         )
+    return hits
 
-    return chunks, best_similarity
+
+def retrieve_top_chunks(
+    subject: str,
+    query: str,
+    top_k: int = 5,
+    language: str = "English",
+) -> tuple[list[dict[str, Any]], float]:
+    """Embed query (plus cross-lingual English translation when needed) and fetch top-k chunks."""
+    clean_subject = normalize_subject(subject)
+    collection = get_subject_collection(clean_subject, create=False)
+    if collection is None or collection.count() == 0:
+        return [], 0.0
+
+    n_results = min(top_k, collection.count())
+    queries = [query]
+    if _needs_english_translation(query, language):
+        translated = _translate_query_to_english(query)
+        if translated:
+            queries.append(translated)
+
+    merged: dict[tuple[str, int, str], dict[str, Any]] = {}
+    for q_text in queries:
+        for hit in _query_collection(collection, q_text, n_results):
+            key = (hit["file_name"], hit["page_number"], hit["text"])
+            prev = merged.get(key)
+            if prev is None or hit["similarity"] > prev["similarity"]:
+                merged[key] = hit
+
+    ranked = sorted(merged.values(), key=lambda c: c["similarity"], reverse=True)[:top_k]
+    best_similarity = ranked[0]["similarity"] if ranked else 0.0
+    return ranked, best_similarity
 
 
 def _map_gemini_chat_error(exc: Exception) -> RAGError:

@@ -6,6 +6,7 @@ import {
   fetchSessions,
   fetchSessionThread,
   sendChatMessage,
+  updateSessionPreferences,
 } from '../api'
 
 function createLocalId() {
@@ -175,6 +176,22 @@ export function useChat(addToast, { onSessionLoaded } = {}) {
     [addToast, sessionId]
   )
 
+  const updateCurrentSessionLanguage = useCallback(
+    async (language) => {
+      const existsInDb = sessions.some((s) => s.id === sessionId)
+      if (!existsInDb) return
+      try {
+        await updateSessionPreferences(sessionId, { language })
+        setSessions((prev) =>
+          prev.map((s) => (s.id === sessionId ? { ...s, language } : s))
+        )
+      } catch {
+        // Non-blocking; chat request also persists language
+      }
+    },
+    [sessionId, sessions]
+  )
+
   return {
     sessions,
     sessionId,
@@ -189,5 +206,6 @@ export function useChat(addToast, { onSessionLoaded } = {}) {
     sendMessage,
     clearCurrentChat,
     exportCurrentChat,
+    updateCurrentSessionLanguage,
   }
 }

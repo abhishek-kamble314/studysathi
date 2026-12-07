@@ -76,6 +76,11 @@ class CreateSessionRequest(BaseModel):
     language: str = Field(default="English", min_length=1, max_length=40)
 
 
+class UpdateSessionRequest(BaseModel):
+    subject: str | None = Field(default=None, min_length=1, max_length=80)
+    language: str | None = Field(default=None, min_length=1, max_length=40)
+
+
 @app.exception_handler(RAGError)
 async def rag_error_handler(_request: Request, exc: RAGError):
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
@@ -190,6 +195,19 @@ def get_session_thread(session_id: str):
     return session
 
 
+@app.patch("/api/sessions/{session_id}")
+def patch_session(session_id: str, payload: UpdateSessionRequest):
+    """Update subject or language preference on a saved session."""
+    init_db()
+    session = get_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=f"Session '{session_id}' not found.")
+    clean_subject = normalize_subject(payload.subject) if payload.subject else None
+    clean_lang = payload.language.strip() if payload.language else None
+    update_session_meta(session_id, subject=clean_subject, language=clean_lang)
+    return get_session(session_id)
+
+
 @app.delete("/api/sessions/{session_id}/messages")
 def delete_session_messages(session_id: str):
     """Wipe all messages in a session and reset its conversation memory."""
@@ -260,7 +278,9 @@ def chat(payload: ChatRequest):
     )
     history = get_recent_messages(session_id, limit=6)
 
-    chunks, best_similarity = retrieve_top_chunks(clean_subject, message, top_k=5)
+    chunks, best_similarity = retrieve_top_chunks(
+        clean_subject, message, top_k=5, language=language
+    )
     if not chunks or best_similarity < MIN_SIMILARITY:
         answer = OUTSIDE_MATERIAL_REPLY
         sources: list[dict] = []

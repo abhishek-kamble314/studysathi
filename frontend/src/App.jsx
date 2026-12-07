@@ -11,12 +11,16 @@ import { useToasts } from './hooks/useToasts'
 import { useDocuments } from './hooks/useDocuments'
 import { useChat } from './hooks/useChat'
 import { useSpeechSynthesis } from './hooks/useSpeechSynthesis'
+import { useTheme } from './hooks/useTheme'
 
 export default function App() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isUploadOpen, setIsUploadOpen] = useState(false)
   const [isClearConfirmOpen, setIsClearConfirmOpen] = useState(false)
+  const [activeLanguage, setActiveLanguage] = useState('English')
+
   const healthStatus = useHealth()
+  const { resolvedTheme, toggleTheme } = useTheme()
   const { toasts, addToast, dismissToast } = useToasts()
   const {
     subjects,
@@ -38,6 +42,9 @@ export default function App() {
         addSubject(thread.subject)
         setActiveSubject(thread.subject)
       }
+      if (thread?.language) {
+        setActiveLanguage(thread.language)
+      }
     },
     [addSubject, setActiveSubject]
   )
@@ -52,17 +59,23 @@ export default function App() {
     sendMessage,
     clearCurrentChat,
     exportCurrentChat,
+    updateCurrentSessionLanguage,
   } = useChat(addToast, { onSessionLoaded: handleSessionLoaded })
 
   const { speakingMessageId, voiceNotice, toggleSpeak, stopSpeaking } = useSpeechSynthesis()
 
   function handleSend(text) {
-    sendMessage(text, activeSubject, 'English')
+    sendMessage(text, activeSubject, activeLanguage)
   }
 
   function handleNewChat() {
     stopSpeaking()
-    startNewChat(activeSubject, 'English')
+    startNewChat(activeSubject, activeLanguage)
+  }
+
+  function handleSelectLanguage(lang) {
+    setActiveLanguage(lang)
+    updateCurrentSessionLanguage(lang)
   }
 
   function handleSourceClick(src) {
@@ -82,7 +95,7 @@ export default function App() {
   }
 
   function handleToggleSpeak(msg) {
-    toggleSpeak(msg.id, msg.content, 'English')
+    toggleSpeak(msg.id, msg.content, activeLanguage)
   }
 
   return (
@@ -106,12 +119,16 @@ export default function App() {
           activeSubject={activeSubject}
           onSelectSubject={setActiveSubject}
           onAddSubject={addSubject}
+          activeLanguage={activeLanguage}
+          onSelectLanguage={handleSelectLanguage}
           documentCount={documents.length}
           onOpenUpload={() => setIsUploadOpen(true)}
           hasMessages={messages.length > 0}
           isChatLoading={isLoading}
           onRequestClear={() => setIsClearConfirmOpen(true)}
           onExport={exportCurrentChat}
+          resolvedTheme={resolvedTheme}
+          onToggleTheme={toggleTheme}
         />
         <ChatArea
           messages={messages}
@@ -128,7 +145,7 @@ export default function App() {
         <InputBar
           onSend={handleSend}
           isLoading={isLoading}
-          language="English"
+          language={activeLanguage}
           addToast={addToast}
         />
       </div>
